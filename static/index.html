@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MesaViva</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>tailwind.config = { theme: { extend: { colors: { brand: { 50:'#fff7ed', 100:'#ffedd5', 600:'#ea580c', 700:'#c2410c' } } } } };</script>
+<script src="https://unpkg.com/lucide@0.383.0/dist/umd/lucide.min.js" defer></script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+  body { font-family: Inter, system-ui, sans-serif; }
+  .lbl { display:block; font-size:12px; font-weight:600; color:#334155; margin-bottom:4px; }
+  .inp { width:100%; border:1px solid #cbd5e1; border-radius:12px; padding:8px 12px; font-size:14px; background:#fff; }
+  .inp:focus, button:focus-visible, .chip:focus-within { outline:2px solid #ea580c; outline-offset:2px; }
+  fieldset { border:0; padding:0; margin:0; min-width:0; }
+  legend { font-size:12px; font-weight:600; color:#334155; margin-bottom:6px; }
+  @media (prefers-reduced-motion: reduce) { * { transition:none !important; } }
+</style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased">
+
+<!-- LOGIN DEL PERSONAL -->
+<div id="login" class="modal hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="l-title">
+  <form id="form-login" class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-xl space-y-3">
+    <h2 id="l-title" class="font-bold text-lg">Entrar a MesaViva</h2>
+    <div><label class="lbl" for="l-email">Email</label><input id="l-email" type="email" required autocomplete="username" class="inp"></div>
+    <div><label class="lbl" for="l-pass">Contraseña</label><input id="l-pass" type="password" required minlength="8" autocomplete="current-password" class="inp"></div>
+    <p id="l-err" class="hidden text-xs text-rose-700"></p>
+    <button class="w-full py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm">Entrar</button>
+  </form>
+</div>
+
+<!-- PANEL DEL PERSONAL -->
+<div id="staff">
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-brand-600 text-white flex items-center justify-center"><i data-lucide="utensils-crossed" class="w-5 h-5"></i></div>
+        <div><p class="font-bold text-lg leading-tight">MesaViva</p><p id="venue" class="text-xs text-slate-500"></p></div>
+      </div>
+      <div class="flex items-center gap-2 flex-wrap">
+        <input id="date" type="date" aria-label="Fecha del servicio" class="rounded-xl border border-slate-300 px-2.5 py-2 text-sm">
+        <div id="shifts" class="flex gap-1 bg-slate-100 p-1 rounded-xl"></div>
+      </div>
+      <div class="flex items-center gap-2 flex-wrap">
+        <button id="btn-terrace" data-act="terrace" class="px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-sm font-medium"></button>
+        <button data-act="walkin" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-sm font-medium">Sin reserva</button>
+        <button data-act="newBooking" class="px-3 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold">+ Reserva</button>
+        <button data-act="logout" class="px-2 py-2 text-xs text-slate-500 hover:text-slate-800">Salir</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="bg-white border-b border-slate-200">
+    <div class="max-w-7xl mx-auto px-4 lg:px-8 py-3 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <nav role="tablist" class="flex gap-1 bg-slate-100 p-1 rounded-xl self-start text-sm">
+        <button role="tab" id="tab-sala" data-act="tab:sala" aria-selected="true" class="px-3.5 py-1.5 rounded-lg font-medium text-slate-600 aria-selected:bg-white aria-selected:text-slate-900 aria-selected:font-semibold aria-selected:shadow-sm">Sala y reservas</button>
+        <button role="tab" id="tab-crm" data-act="tab:crm" aria-selected="false" class="px-3.5 py-1.5 rounded-lg font-medium text-slate-600 aria-selected:bg-white aria-selected:text-slate-900 aria-selected:font-semibold aria-selected:shadow-sm">Clientes</button>
+      </div>
+      <div class="grid grid-cols-4 gap-2 sm:gap-4 text-center sm:text-left">
+        <div class="bg-white px-3 py-1.5 rounded-xl border border-slate-200"><span class="block text-[11px] uppercase text-slate-500 font-semibold">Cubiertos</span><span id="kpi-covers" class="font-bold">0</span></div>
+        <div class="bg-white px-3 py-1.5 rounded-xl border border-slate-200"><span class="block text-[11px] uppercase text-slate-500 font-semibold">Confirmadas</span><span id="kpi-confirmed" class="font-bold text-emerald-600">0</span></div>
+        <div class="bg-white px-3 py-1.5 rounded-xl border border-slate-200"><span class="block text-[11px] uppercase text-slate-500 font-semibold">Pend. WA</span><span id="kpi-pending" class="font-bold text-amber-600">0</span></div>
+        <div class="bg-white px-3 py-1.5 rounded-xl border border-slate-200"><span class="block text-[11px] uppercase text-slate-500 font-semibold">Espera</span><span id="kpi-waitlist" class="font-bold text-indigo-600">0</span></div>
+      </div>
+    </div>
+  </div>
+
+  <main class="max-w-7xl mx-auto px-4 lg:px-8 py-6">
+    <section id="view-sala" class="grid lg:grid-cols-12 gap-6">
+      <div class="lg:col-span-5 flex flex-col gap-4">
+        <div id="filters" class="flex gap-1.5 flex-wrap"></div>
+        <div id="bookings" class="space-y-3"></div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+          <div class="flex items-center justify-between mb-2">
+            <h3 class="font-bold text-sm">Lista de espera</h3>
+            <button data-act="waitAdd" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800">+ Añadir</button>
+          </div>
+          <div id="waitlist" class="space-y-2"></div>
+        </div>
+      </div>
+      <div class="lg:col-span-7">
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+          <div id="zones" class="flex gap-1.5 flex-wrap mb-3"></div>
+          <div id="terrace-alert" class="hidden mb-3 p-3 rounded-xl bg-sky-50 border border-sky-200 text-sky-900 text-xs flex justify-between gap-2">
+            <span>Terraza cerrada por clima: sus mesas no se pueden asignar.</span>
+            <button data-act="terrace" class="font-semibold underline shrink-0">Reabrir</button>
+          </div>
+          <div id="tables" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="view-crm" class="hidden bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+      <div class="flex items-start justify-between gap-3 mb-3">
+        <div><h3 class="font-bold">Base de clientes</h3><p class="text-xs text-slate-500">Incluye alérgenos (datos de salud). Acceso restringido.</p></div>
+        <button data-act="csv" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold whitespace-nowrap">Exportar CSV (admin)</button>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-sm">
+          <thead class="text-[11px] uppercase text-slate-500 border-b border-slate-200">
+            <tr><th class="py-2 px-2 font-semibold">Cliente</th><th class="py-2 px-2 font-semibold">Visitas</th><th class="py-2 px-2 font-semibold">Notas y alérgenos</th><th class="py-2 px-2 font-semibold">Canal</th><th class="py-2 px-2 font-semibold text-right">Fiabilidad</th></tr>
+          </thead>
+          <tbody id="crm-body" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- MODAL RESERVA / SIN RESERVA -->
+<div id="modal-booking" class="modal hidden fixed inset-0 z-40 bg-slate-900/50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="bk-title">
+  <form id="form-booking" class="bg-white rounded-3xl max-w-md w-full p-6 shadow-xl space-y-3 max-h-[90vh] overflow-y-auto">
+    <div class="flex items-center justify-between"><h3 id="bk-title" class="font-bold text-lg"></h3><button type="button" data-act="close:modal-booking" aria-label="Cerrar" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">✕</button></div>
+    <div class="grid grid-cols-2 gap-3">
+      <div><label class="lbl" for="bk-name">Nombre</label><input id="bk-name" required class="inp"></div>
+      <div><label class="lbl" for="bk-phone">Móvil</label><input id="bk-phone" type="tel" class="inp"></div>
+    </div>
+    <div class="grid grid-cols-3 gap-3">
+      <div><label class="lbl" for="bk-guests">Personas</label><input id="bk-guests" type="number" min="1" max="12" value="2" required class="inp"></div>
+      <div><label class="lbl" for="bk-date">Fecha</label><input id="bk-date" type="date" required class="inp"></div>
+      <div><label class="lbl" for="bk-time">Hora</label><input id="bk-time" type="time" step="900" required class="inp"></div>
+    </div>
+    <div><label class="lbl" for="bk-table">Mesa (solo las libres)</label><select id="bk-table" required class="inp bg-white"></select></div>
+    <fieldset><legend>Alérgenos</legend><div id="bk-allergens" class="flex flex-wrap gap-1.5"></div></fieldset>
+    <div><label class="lbl" for="bk-notes">Notas</label><input id="bk-notes" maxlength="200" class="inp"></div>
+    <div class="flex justify-end gap-2 pt-2">
+      <button type="button" data-act="close:modal-booking" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-600">Cancelar</button>
+      <button class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold">Guardar</button>
+    </div>
+  </form>
+</div>
+
+<!-- MODAL LISTA DE ESPERA -->
+<div id="modal-wait" class="modal hidden fixed inset-0 z-40 bg-slate-900/50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="wt-title">
+  <form id="form-wait" class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-xl space-y-3">
+    <h3 id="wt-title" class="font-bold text-lg">Añadir a la lista de espera</h3>
+    <div><label class="lbl" for="wt-name">Nombre</label><input id="wt-name" required class="inp"></div>
+    <div class="grid grid-cols-2 gap-3">
+      <div><label class="lbl" for="wt-guests">Personas</label><input id="wt-guests" type="number" min="1" max="12" value="2" required class="inp"></div>
+      <div><label class="lbl" for="wt-phone">Móvil</label><input id="wt-phone" type="tel" required class="inp"></div>
+    </div>
+    <div class="flex justify-end gap-2 pt-2">
+      <button type="button" data-act="close:modal-wait" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-600">Cancelar</button>
+      <button class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">Apuntar</button>
+    </div>
+  </form>
+</div>
+
+<!-- WIDGET PÚBLICO: mesaviva.html#reservar -->
+<div id="public" class="hidden min-h-screen py-6 px-4">
+  <div class="max-w-xl mx-auto bg-white rounded-3xl border border-slate-200 shadow-md overflow-hidden">
+    <div class="bg-slate-900 text-white p-6">
+      <span class="text-xs font-medium px-2.5 py-1 rounded-full bg-white/10 text-emerald-300">Reserva directa sin comisiones</span>
+      <h1 class="text-2xl font-bold mt-3">Taberna Atlántica</h1>
+      <p class="text-sm text-slate-300 mt-1">Raciones, pescados de lonja y vinos gallegos</p>
+    </div>
+    <form id="form-public" class="p-6 space-y-4">
+      <div class="grid grid-cols-3 gap-3">
+        <div><label class="lbl" for="pub-date">Fecha</label><input id="pub-date" type="date" required class="inp"></div>
+        <div><label class="lbl" for="pub-guests">Personas</label><select id="pub-guests" class="inp bg-white"></select></div>
+        <div><label class="lbl" for="pub-zone">Zona</label>
+          <select id="pub-zone" class="inp bg-white"><option>Salón</option><option>Terraza</option><option>Barra</option></select>
+        </div>
+      </div>
+      <div><p class="lbl">Hora</p><div id="pub-slots" class="grid grid-cols-4 gap-2"></div></div>
+      <div class="grid sm:grid-cols-2 gap-3">
+        <div><label class="lbl" for="pub-name">Nombre</label><input id="pub-name" required minlength="2" class="inp"></div>
+        <div><label class="lbl" for="pub-phone">Móvil (WhatsApp)</label><input id="pub-phone" type="tel" required class="inp"></div>
+      </div>
+      <fieldset><legend>Alérgenos (Reglamento UE 1169/2011)</legend><div id="pub-allergens" class="flex flex-wrap gap-1.5"></div></fieldset>
+      <div><label class="lbl" for="pub-notes">Notas para la cocina</label><input id="pub-notes" maxlength="200" class="inp"></div>
+      <p id="pub-guarantee" class="hidden text-xs p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900"></p>
+      <label class="flex items-start gap-2 text-xs text-slate-600">
+        <input id="pub-rgpd" type="checkbox" required class="mt-0.5">
+        <span>Acepto que el restaurante trate mis datos y los alérgenos que indico (datos de salud) para gestionar esta reserva.</span>
+      </label>
+      <button class="w-full py-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-sm">Reservar</button>
+    </form>
+    <div id="pub-done" class="hidden p-6 text-center space-y-3">
+      <h2 class="text-xl font-bold">Reserva confirmada</h2>
+      <p id="pub-done-text" class="text-sm text-slate-600"></p>
+      <button data-act="pubAgain" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-medium">Hacer otra reserva</button>
+    </div>
+  </div>
+</div>
+
+<div id="toasts" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-xs" role="status" aria-live="polite"></div>
+
+<script>
+const API = '/api', SLUG = 'taberna-atlantica';
+const GUARANTEE_FROM = 6;   // duplicado de la configuración del restaurante; servirlo desde la API pública en la siguiente iteración
+const ACTIVE = ['pending', 'confirmed', 'seated'];
+const PHASES = ['Entrantes', 'Principales', 'Postre / Cuenta'];
+const ALLERGENS = ['Gluten','Crustáceos','Huevo','Pescado','Cacahuetes','Soja','Lácteos','Frutos de cáscara','Apio','Mostaza','Sésamo','Sulfitos','Altramuces','Moluscos'];
+const SHIFTS = { comida: ['Comidas', '13:30–16:00'], cena: ['Cenas', '20:30–23:30'] };
+const STATUS = {
+  pending: ['Pendiente WA', 'bg-amber-100 text-amber-800'], confirmed: ['Confirmada', 'bg-emerald-100 text-emerald-800'],
+  seated: ['En sala', 'bg-rose-100 text-rose-800'], finished: ['Finalizada', 'bg-slate-200 text-slate-700'],
+  no_show: ['No se presentó', 'bg-slate-900 text-white'],
+};
+const SEG = 'px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 aria-pressed:bg-white aria-pressed:shadow-sm aria-pressed:text-slate-900 aria-pressed:font-semibold';
+const PILL = 'px-3 py-1 rounded-lg text-xs font-medium bg-slate-100 text-slate-600 hover:bg-slate-200 aria-pressed:bg-slate-900 aria-pressed:text-white';
+
+// Token solo en memoria: al recargar hay que volver a entrar
+let token = null;
+const S = { date: today(), shift: 'comida', filter: 'all', zone: 'all', tab: 'sala', terrace: true, covers: 46, tables: [], bookings: [], waitlist: [], customers: [] };
+let pubTime = null, slotsCache = [];
+
+// ---------- Utilidades ----------
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+function today() { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); }
+const nowHHMM = () => new Date().toTimeString().slice(0, 5);
+const hhmm = t => String(t).slice(0, 5);
+const toMin = t => { const [h, m] = hhmm(t).split(':').map(Number); return h * 60 + m; };
+const shiftOf = t => (t >= '13:30' && t <= '16:00') ? 'comida' : (t >= '20:30' && t <= '23:30') ? 'cena' : null;
+const fmtPhone = p => p ? String(p).replace(/(\d{3})(\d{3})(\d{3})/, '$1 $2 $3') : '—';
+const activeAt = id => S.bookings.find(b => b.table_id === id && ACTIVE.includes(b.status));
+const pills = (act, items, cur, cls) => items.map(([v, l]) => `<button data-act="${act}:${v}" aria-pressed="${v === cur}" class="${cls}">${l}</button>`).join('');
+const checked = form => [...form.querySelectorAll('input[name="allergen"]:checked')].map(i => i.value);
+const chips = () => ALLERGENS.map(a => `<label class="chip px-2 py-1 rounded-lg border border-slate-200 text-xs text-slate-600 cursor-pointer hover:bg-slate-50 has-[:checked]:bg-amber-100 has-[:checked]:border-amber-500"><input type="checkbox" name="allergen" value="${a}" class="sr-only">${a}</label>`).join('');
+const openModal = id => { $(id).classList.remove('hidden'); $(id).querySelector('input:not([type=hidden])')?.focus(); };
+const closeModal = id => $(id).classList.add('hidden');
+const showLogin = () => openModal('login');
+
+function toast(msg, type = 'ok') {
+  const el = document.createElement('div');
+  el.className = `text-xs font-medium px-4 py-3 rounded-xl shadow-lg text-white border ${type === 'error' ? 'bg-rose-600 border-rose-700' : 'bg-slate-900 border-slate-700'}`;
+  el.textContent = msg;   // textContent: nunca HTML desde datos del servidor
+  $('toasts').appendChild(el);
+  setTimeout(() => el.remove(), 3500);
+}
+
+// Ejecuta una acción y muestra el error de la API como aviso
+async function run(fn) {
+  try { await fn(); } catch (e) { toast(e.message, 'error'); }
+}
+
+// ---------- API ----------
+async function api(path, { method = 'GET', body, auth = true, blob = false } = {}) {
+  const headers = {};
+  if (body) headers['Content-Type'] = 'application/json';
+  if (auth) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch(API + path, { method, headers, body: body && JSON.stringify(body) });
+  if (res.status === 401 && auth) { token = null; showLogin(); throw new Error('Sesión caducada: vuelve a entrar'); }
+  if (!res.ok) {
+    const d = await res.json().catch(() => ({}));
+    const msg = Array.isArray(d.detail) ? d.detail.map(x => x.msg.replace('Value error, ', '')).join(' · ') : d.detail;
+    throw new Error(msg || 'Error del servidor');
+  }
+  if (res.status === 204) return null;
+  return blob ? res.blob() : res.json();
+}
+
+// ---------- Personal: carga y render ----------
+async function login(e) {
+  e.preventDefault();
+  $('l-err').classList.add('hidden');
+  try {
+    const r = await api('/auth/login', { method: 'POST', auth: false,
+      body: { email: $('l-email').value.trim(), password: $('l-pass').value } });
+    token = r.access_token;
+    $('l-pass').value = '';
+    closeModal('login');
+    await loadStatic();
+    await loadDay();
+  } catch (err) {
+    $('l-err').textContent = err.message;
+    $('l-err').classList.remove('hidden');
+  }
+}
+
+async function loadStatic() {
+  const [r, tables] = await Promise.all([api('/staff/restaurant'), api('/staff/tables')]);
+  Object.assign(S, { terrace: r.terrace_open, covers: r.covers_per_shift, tables });
+  $('venue').textContent = r.name;
+}
+
+async function loadDay() {
+  const q = `date=${S.date}&shift=${S.shift}`;
+  [S.bookings, S.waitlist] = await Promise.all([api(`/staff/bookings?${q}`), api(`/staff/waitlist?${q}`)]);
+  renderAll();
+}
+
+async function loadCustomers() {
+  S.customers = await api('/staff/customers');
+  renderCRM();
+  window.lucide?.createIcons();
+}
+
+function renderAll() {
+  renderHeader(); renderKPIs(); renderBookings(); renderTables(); renderWaitlist();
+  window.lucide?.createIcons();
+}
+
+function renderHeader() {
+  $('date').value = S.date;
+  $('shifts').innerHTML = pills('shift', Object.entries(SHIFTS).map(([k, [l, r]]) =>
+    [k, `${l} <span class="hidden sm:inline text-slate-400">${r}</span>`]), S.shift, SEG);
+  $('btn-terrace').textContent = S.terrace ? 'Terraza abierta' : 'Terraza cerrada';
+  $('terrace-alert').classList.toggle('hidden', S.terrace);
+  $('filters').innerHTML = pills('filter', [['all','Todas'], ['pending','Pend. WA'], ['confirmed','Confirmadas'], ['seated','En sala']], S.filter, PILL);
+  $('zones').innerHTML = pills('zone', [['all','Todo'], ['Salón','Salón'], ['Terraza','Terraza'], ['Barra','Barra']], S.zone, PILL);
+  $('tab-sala').setAttribute('aria-selected', S.tab === 'sala');
+  $('tab-crm').setAttribute('aria-selected', S.tab === 'crm');
+}
+
+function renderKPIs() {
+  const day = S.bookings.filter(b => ACTIVE.includes(b.status));
+  $('kpi-covers').textContent = `${day.reduce((n, b) => n + b.guests, 0)} / ${S.covers}`;
+  $('kpi-confirmed').textContent = day.filter(b => b.status !== 'pending').length;
+  $('kpi-pending').textContent = day.filter(b => b.status === 'pending').length;
+  $('kpi-waitlist').textContent = S.waitlist.length;
+}
+
+function bookingCard(b) {
+  const [label, tone] = STATUS[b.status] || ['', ''];
+  const table = S.tables.find(t => t.id === b.table_id)?.name ?? '—';
+  const alerts = [b.allergens.length && `Alérgenos: ${b.allergens.join(', ')}`, b.notes].filter(Boolean);
+  const btn = (a, text, cls) => `<button data-act="act:${b.id}:${a}" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold ${cls}">${text}</button>`;
+  let actions = '';
+  if (b.status === 'pending') actions += btn('confirm', 'Confirmar', 'bg-emerald-600 hover:bg-emerald-700 text-white');
+  if (b.status === 'pending' || b.status === 'confirmed') {
+    actions += btn('seat', 'Sentar', 'bg-brand-600 hover:bg-brand-700 text-white') + btn('no-show', 'No se presentó', 'bg-slate-100 hover:bg-slate-200 text-slate-700');
+  }
+  if (b.status === 'seated') {
+    const i = PHASES.indexOf(b.phase);
+    actions += btn('advance', i < PHASES.length - 1 ? `→ ${PHASES[i + 1]}` : 'Liberar mesa', 'bg-slate-800 hover:bg-slate-900 text-white');
+  }
+  const cancelBtn = (b.status === 'pending' || b.status === 'confirmed')
+    ? `<button data-act="act:${b.id}:cancel" aria-label="Cancelar reserva de ${esc(b.guest_name)}" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"><i data-lucide="trash-2" class="w-4 h-4"></i></button>`
+    : '';
+  return `
+  <article class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+    <div class="flex items-start justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="px-2.5 py-1.5 rounded-xl bg-slate-900 text-white font-bold text-sm">${hhmm(b.time)}</div>
+        <div class="min-w-0">
+          <h4 class="font-bold text-sm truncate">${esc(b.guest_name)}${b.guarantee_required ? ' <span class="text-[10px] font-semibold text-emerald-700">· Garantía</span>' : ''}</h4>
+          <p class="text-xs text-slate-500">${b.guests} pers. · <strong>${esc(table)}</strong> · ${esc(b.source)}${b.guest_phone ? ' · ' + fmtPhone(b.guest_phone) : ''}</p>
+        </div>
+      </div>
+      <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap ${tone}">${label}</span>
+    </div>
+    ${alerts.length ? `<p class="mt-2.5 px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900">⚠ ${esc(alerts.join(' · '))}</p>` : ''}
+    <div class="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap">
+      <div class="flex gap-1.5 flex-wrap">${actions}</div>${cancelBtn}
+    </div>
+  </article>`;
+}
+
+function renderBookings() {
+  const list = S.bookings.filter(b => S.filter === 'all' || b.status === S.filter);
+  $('bookings').innerHTML = list.length
+    ? list.map(bookingCard).join('')
+    : '<p class="bg-white p-6 rounded-2xl border border-slate-200 text-center text-sm text-slate-500">Sin reservas con este filtro.</p>';
+}
+
+function renderTables() {
+  const tones = {
+    free: ['bg-emerald-50/70 border-emerald-200', 'bg-emerald-500'],
+    res: ['bg-amber-50 border-amber-200', 'bg-amber-500'],
+    seat: ['bg-rose-50 border-rose-200', 'bg-rose-500'],
+    dess: ['bg-indigo-50 border-indigo-300', 'bg-indigo-500'],
+    off: ['bg-slate-100 border-slate-300 opacity-70', 'bg-slate-400'],
+  };
+  $('tables').innerHTML = S.tables.filter(t => S.zone === 'all' || t.zone === S.zone).map(t => {
+    const b = activeAt(t.id);
+    let key = 'free', label = 'Libre';
+    if (t.zone === 'Terraza' && !S.terrace) { key = 'off'; label = 'Cerrada (clima)'; }
+    else if (b?.status === 'seated') { key = b.phase === 'Postre / Cuenta' ? 'dess' : 'seat'; label = b.phase || 'En sala'; }
+    else if (b) { key = 'res'; label = `Reserva ${hhmm(b.time)}`; }
+    const [box, dot] = tones[key];
+    return `
+    <button data-act="table:${t.id}" aria-label="${esc(t.name)}: ${esc(label)}" class="p-3.5 rounded-2xl border-2 text-left min-h-[115px] flex flex-col justify-between hover:shadow-md transition ${box}">
+      <span class="flex items-center justify-between"><span class="font-bold text-sm">${esc(t.name)}</span><span class="text-[11px] font-semibold px-1.5 py-0.5 rounded-md bg-white/80">${t.capacity}p</span></span>
+      <span class="my-2 block"><span class="block text-xs font-semibold truncate">${b ? esc(b.guest_name) : t.zone}</span>${b?.notes ? `<span class="block text-[10px] text-amber-800 truncate mt-0.5">⚠ ${esc(b.notes)}</span>` : ''}</span>
+      <span class="flex items-center gap-1.5 text-[11px] font-semibold"><span class="w-2 h-2 rounded-full ${dot}"></span>${esc(label)}</span>
+    </button>`;
+  }).join('');
+}
+
+// Mesas libres ahora para un grupo (orientativo: el servidor es quien decide)
+function freeFor(guests) {
+  const time = shiftOf(nowHHMM()) === S.shift ? nowHHMM() : (S.shift === 'comida' ? '13:30' : '20:30');
+  const busy = new Set(S.bookings.filter(b => ACTIVE.includes(b.status) && Math.abs(toMin(b.time) - toMin(time)) < 90).map(b => b.table_id));
+  return S.tables.filter(t => t.capacity >= guests && !busy.has(t.id) && (S.terrace || t.zone !== 'Terraza')).length;
+}
+
+function renderWaitlist() {
+  $('waitlist').innerHTML = S.waitlist.length ? S.waitlist.map(w => {
+    const n = freeFor(w.guests);
+    return `
+    <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
+      <div class="min-w-0">
+        <p class="text-xs font-bold truncate">${esc(w.guest_name)} <span class="font-normal text-slate-500">· ${w.guests} pers. · ${fmtPhone(w.guest_phone)}</span></p>
+        <p class="text-[11px] ${n ? 'text-emerald-700 font-semibold' : 'text-slate-500'}">${n ? `${n} mesa(s) libre(s) ahora` : 'Sin mesa libre ahora'}${w.notified_at ? ` · avisado ${new Date(w.notified_at).toTimeString().slice(0, 5)}` : ''}</p>
+      </div>
+      <div class="flex gap-1.5 shrink-0">
+        <button data-act="waitNotify:${w.id}" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold">Avisar</button>
+        <button data-act="waitDel:${w.id}" aria-label="Quitar de la lista" class="p-1 text-slate-400 hover:text-rose-600">✕</button>
+      </div>
+    </div>`;
+  }).join('') : '<p class="text-xs text-slate-400 italic">Nadie en lista de espera.</p>';
+}
+
+function renderCRM() {
+  $('crm-body').innerHTML = S.customers.map(c => {
+    const notes = [...c.allergens.map(a => `Alérgeno: ${a}`), c.notes].filter(Boolean).join(' · ');
+    return `
+    <tr class="align-top hover:bg-slate-50">
+      <td class="py-3 px-2"><p class="font-semibold">${esc(c.name)}</p><p class="text-xs text-slate-500">${fmtPhone(c.phone)}</p></td>
+      <td class="py-3 px-2 font-semibold">${c.visits}</td>
+      <td class="py-3 px-2 text-xs text-slate-600">${esc(notes) || '—'}</td>
+      <td class="py-3 px-2 text-xs">${esc(c.source)}</td>
+      <td class="py-3 px-2 text-right text-xs font-bold text-emerald-600">${c.reliability == null ? '—' : c.reliability + '%'}</td>
+    </tr>`;
+  }).join('');
+}
+
+function showTab() {
+  $('view-sala').classList.toggle('hidden', S.tab !== 'sala');
+  $('view-crm').classList.toggle('hidden', S.tab !== 'crm');
+  renderHeader();
+  if (S.tab === 'crm') run(loadCustomers); else renderAll();
+}
+
+// ---------- Acciones de sala ----------
+async function doAction(id, action) {
+  if (action === 'cancel' && !confirm('¿Cancelar esta reserva? La mesa quedará libre.')) return;
+  await api(`/staff/bookings/${id}/${action}`, { method: 'POST' });
+  await loadDay();
+}
+
+async function onTable(id) {
+  const t = S.tables.find(x => x.id === id);
+  if (t.zone === 'Terraza' && !S.terrace) return toast('Terraza cerrada por clima', 'error');
+  const b = activeAt(id);
+  if (!b) return openBooking('walkin', id);
+  await doAction(b.id, b.status === 'seated' ? 'advance' : 'seat');
+}
+
+function refreshTables(prefer = null) {
+  const sel = $('bk-table'), prev = sel.value;
+  const date = $('bk-date').value, time = $('bk-time').value, guests = +$('bk-guests').value;
+  const sh = shiftOf(time);
+  const sameShift = date === S.date && sh === S.shift;
+  const busy = new Set(sameShift
+    ? S.bookings.filter(b => ACTIVE.includes(b.status) && Math.abs(toMin(b.time) - toMin(time)) < 90).map(b => b.table_id)
+    : []);
+  sel.innerHTML = S.tables.map(t => {
+    const ok = !!sh && t.capacity >= guests && !busy.has(t.id) && (S.terrace || t.zone !== 'Terraza');
+    return `<option value="${t.id}" ${ok ? '' : 'disabled'}>${esc(t.name)} · ${t.zone} · ${t.capacity}p${ok ? '' : ' (ocupada o sin capacidad)'}</option>`;
+  }).join('');
+  const pick = [prefer, prev].find(v => v && sel.querySelector(`option[value="${v}"]:not([disabled])`));
+  sel.value = pick ?? (sel.querySelector('option:not([disabled])')?.value ?? '');
+}
+
+function openBooking(mode, tableId = null) {
+  const f = $('form-booking'), walk = mode === 'walkin';
+  f.reset();
+  f.dataset.mode = mode;
+  $('bk-title').textContent = walk ? 'Sentar sin reserva' : 'Nueva reserva';
+  $('bk-name').value = walk ? 'Cliente de paso' : '';
+  $('bk-phone').required = !walk;
+  $('bk-date').value = S.date;
+  $('bk-time').value = walk ? nowHHMM() : (S.shift === 'comida' ? '14:00' : '21:00');
+  $('bk-guests').value = 2;
+  refreshTables(tableId);
+  openModal('modal-booking');
+}
+
+async function saveBooking(e) {
+  e.preventDefault();
+  const walk = e.target.dataset.mode === 'walkin';
+  await api('/staff/bookings', { method: 'POST', body: {
+    date: $('bk-date').value, time: $('bk-time').value, guests: +$('bk-guests').value,
+    table_id: +$('bk-table').value, name: $('bk-name').value.trim(),
+    phone: $('bk-phone').value.trim() || null, allergens: checked(e.target),
+    notes: $('bk-notes').value.trim(), walkin: walk,
+  } });
+  closeModal('modal-booking');
+  toast(walk ? 'Mesa abierta' : 'Reserva guardada');
+  await loadDay();
+}
+
+async function saveWait(e) {
+  e.preventDefault();
+  await api('/staff/waitlist', { method: 'POST', body: {
+    date: S.date, shift: S.shift, name: $('wt-name').value.trim(),
+    guests: +$('wt-guests').value, phone: $('wt-phone').value.trim(),
+  } });
+  e.target.reset();
+  closeModal('modal-wait');
+  toast('Añadido a la lista de espera');
+  await loadDay();
+}
+
+async function exportCSV() {
+  const blob = await api('/staff/customers/export.csv', { blob: true });
+  const url = URL.createObjectURL(blob);
+  Object.assign(document.createElement('a'), { href: url, download: 'clientes_rgpd.csv' }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// ---------- Widget público ----------
+async function loadSlots() {
+  const date = $('pub-date').value || today(), guests = $('pub-guests').value, zone = $('pub-zone').value;
+  $('pub-guarantee').classList.toggle('hidden', +guests < GUARANTEE_FROM);
+  try {
+    slotsCache = await api(`/public/${SLUG}/availability?date=${date}&guests=${guests}&zone=${encodeURIComponent(zone)}`, { auth: false });
+  } catch (e) {
+    slotsCache = [];
+    toast(e.message, 'error');
+  }
+  const first = slotsCache.find(s => s.available);
+  if (!slotsCache.some(s => s.available && hhmm(s.time) === pubTime)) pubTime = first ? hhmm(first.time) : null;
+  renderSlots();
+}
+
+function renderSlots() {
+  $('pub-slots').innerHTML = slotsCache.length ? slotsCache.map(s => {
+    const t = hhmm(s.time);
+    return `<button type="button" data-time="${t}" ${s.available ? '' : 'disabled'} aria-pressed="${t === pubTime}"
+      class="py-2 rounded-xl border text-xs font-semibold ${s.available
+        ? 'border-slate-200 hover:border-brand-600 aria-pressed:border-brand-600 aria-pressed:bg-brand-50 aria-pressed:text-brand-700'
+        : 'border-slate-100 bg-slate-50 text-slate-300 line-through'}">${t}</button>`;
+  }).join('') : '<p class="col-span-4 text-sm text-slate-500">No hay horas disponibles para esta fecha y zona.</p>';
+}
+
+async function savePublic(e) {
+  e.preventDefault();
+  if (!pubTime) return toast('Elige una hora', 'error');
+  const body = {
+    date: $('pub-date').value, time: pubTime, guests: +$('pub-guests').value, zone: $('pub-zone').value,
+    name: $('pub-name').value.trim(), phone: $('pub-phone').value.trim(), allergens: checked(e.target),
+    notes: $('pub-notes').value.trim(), consent_rgpd: $('pub-rgpd').checked,
+  };
+  try {
+    await api(`/public/${SLUG}/bookings`, { method: 'POST', body, auth: false });
+  } catch (err) {
+    await loadSlots();              // la hora pudo ocuparse mientras se rellenaba el formulario
+    throw err;
+  }
+  $('form-public').classList.add('hidden');
+  $('pub-done').classList.remove('hidden');
+  $('pub-done-text').textContent = `${body.date.split('-').reverse().join('/')} a las ${body.time}, ${body.guests} ${body.guests === 1 ? 'persona' : 'personas'}.`;
+}
+
+// ---------- Acciones con data-act (sin onclick en el HTML generado) ----------
+const ACT = {
+  shift: v => { S.shift = v; run(loadDay); },
+  filter: v => { S.filter = v; renderAll(); },
+  zone: v => { S.zone = v; renderAll(); },
+  tab: v => { S.tab = v; showTab(); },
+  terrace: () => run(async () => {
+    const r = await api('/staff/restaurant/terrace', { method: 'PUT', body: { terrace_open: !S.terrace } });
+    S.terrace = r.terrace_open;
+    toast(S.terrace ? 'Terraza abierta' : 'Terraza cerrada');
+    renderAll();
+  }),
+  walkin: () => openBooking('walkin'),
+  newBooking: () => openBooking('reservation'),
+  table: id => run(() => onTable(+id)),
+  act: (id, action) => run(() => doAction(id, action)),
+  waitAdd: () => openModal('modal-wait'),
+  waitNotify: id => run(async () => {
+    await api(`/staff/waitlist/${id}/notify`, { method: 'POST' });
+    toast('Aviso registrado. El envío por WhatsApp está pendiente de integrar.');
+    await loadDay();
+  }),
+  waitDel: id => run(async () => {
+    await api(`/staff/waitlist/${id}`, { method: 'DELETE' });
+    await loadDay();
+  }),
+  csv: () => run(exportCSV),
+  logout: () => { token = null; S.bookings = []; renderAll(); showLogin(); },
+  pubAgain: () => {
+    $('form-public').reset();
+    $('form-public').classList.remove('hidden');
+    $('pub-done').classList.add('hidden');
+    $('pub-date').value = today();
+    pubTime = null;
+    run(loadSlots);
+  },
+  close: closeModal,
+};
+
+// ---------- Arranque y enrutado: #reservar = widget público; el resto = panel del personal ----------
+async function route() {
+  const pub = location.hash === '#reservar';
+  $('staff').classList.toggle('hidden', pub);
+  $('public').classList.toggle('hidden', !pub);
+  if (pub) return run(loadSlots);
+  if (!token) return showLogin();
+  await run(async () => {
+    if (!S.tables.length) await loadStatic();
+    await loadDay();
+  });
+}
+
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]');
+  if (!el) return;
+  const [name, ...args] = el.dataset.act.split(':');
+  ACT[name]?.(...args);
+});
+
+document.addEventListener('DOMContentLoaded', () => {
+  $('bk-allergens').innerHTML = chips();
+  $('pub-allergens').innerHTML = chips();
+  $('pub-guests').innerHTML = [1, 2, 3, 4, 5, 6, 7, 8].map(n =>
+    `<option value="${n}" ${n === 2 ? 'selected' : ''}>${n} ${n === 1 ? 'persona' : 'personas'}</option>`).join('');
+  $('pub-date').value = today();
+  $('pub-date').min = today();
+  $('pub-guarantee').textContent = `Grupos de ${GUARANTEE_FROM} o más: se pedirá tarjeta como garantía, sin cargo ahora. Solo se cobran 15 €/persona si no te presentas y no avisas con antelación.`;
+
+  $('date').addEventListener('change', e => { S.date = e.target.value || today(); run(loadDay); });
+  $('form-login').addEventListener('submit', login);
+  $('form-booking').addEventListener('submit', e => run(() => saveBooking(e)));
+  $('form-booking').addEventListener('input', () => refreshTables());
+  $('form-booking').addEventListener('change', () => refreshTables());
+  $('form-wait').addEventListener('submit', e => run(() => saveWait(e)));
+  $('form-public').addEventListener('submit', e => run(() => savePublic(e)));
+  ['pub-date', 'pub-guests', 'pub-zone'].forEach(id => $(id).addEventListener('change', () => run(loadSlots)));
+  $('pub-slots').addEventListener('click', e => {
+    const b = e.target.closest('button[data-time]');
+    if (b && !b.disabled) { pubTime = b.dataset.time; renderSlots(); }
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') document.querySelectorAll('.modal:not(#login)').forEach(m => m.classList.add('hidden'));
+  });
+  window.addEventListener('hashchange', route);
+  route();
+});
+</script>
+</body>
+</html>

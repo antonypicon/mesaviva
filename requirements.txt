@@ -1,0 +1,9 @@
+fastapi>=0.110
+uvicorn>=0.29
+sqlalchemy>=2.0
+pydantic>=2.6
+pyjwt>=2.8
+bcrypt>=4.1
+python-dotenv>=1.0
+alembic>=1.13
+psycopg[binary]>=3.1   # PostgreSQL en producción
