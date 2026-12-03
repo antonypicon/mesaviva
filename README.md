@@ -55,3 +55,4 @@ Para empezar de cero, borra `mesaviva.db` y vuelve a ejecutar `python seed.py`.
 - El archivo `.env` está en `.gitignore`. Nunca lo subas a git.
 - Si una clave llega a subirse por error, cámbiala cuanto antes: `JWT_SECRET` para invalidar todas las sesiones y la contraseña del admin. Borrarla en un commit posterior no basta, porque sigue en el historial.
 - Antes de producción: usa PostgreSQL, HTTPS, Alembic para las migraciones (en lugar de `create_all`) y límites de peticiones en el endpoint público.
+# mesaviva
