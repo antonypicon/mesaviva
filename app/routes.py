@@ -1,22 +1,47 @@
 import csv
 import datetime as dt
 import io
+import os
+import time
+from collections import defaultdict
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from . import services as svc
 from .db import get_db
 from .models import (AuditLog, Booking, BookingStatus, Customer, Restaurant, RestaurantTable,
-                     Role, Shift, User, WaitlistEntry, Zone, utcnow)
+                     Role, Shift, ShiftRule, User, WaitlistEntry, Zone, utcnow)
 from .schemas import (AuditOut, AvailabilitySlot, BookingOut, CustomerOut, LoginIn, PublicBookingIn,
-                      StaffBookingIn, TableOut, TerraceIn, WaitlistIn, WaitlistOut)
-from .security import create_token, current_user, require, verify_password
+                      RegisterIn, ShiftIn, ShiftOut, StaffBookingIn, TableIn, TableOut, TableUpdate,
+                      TerraceIn, WaitlistIn, WaitlistOut)
+from .security import create_token, current_user, hash_password, require, verify_password
+from .services import DomainError
 
 auth_router = APIRouter(prefix="/api/auth", tags=["auth"])
 public_router = APIRouter(prefix="/api/public/{slug}", tags=["public"])
 staff_router = APIRouter(prefix="/api/staff", tags=["staff"], dependencies=[Depends(current_user)])
+
+# Hash de referencia: si el correo no existe, se comprueba igualmente una contraseña
+# para que la respuesta tarde lo mismo y no se pueda saber qué cuentas existen
+_DUMMY_HASH = hash_password("contraseña-inventada-para-igualar-tiempos")
+
+REGISTER_MAX_PER_HOUR = int(os.getenv("REGISTER_MAX_PER_HOUR", "5"))
+_register_hits: dict[str, list[float]] = defaultdict(list)
+
+
+def _check_register_rate(ip: str) -> None:
+    # Límite por IP guardado en memoria del proceso. Sirve para un solo servidor;
+    # con varios procesos o detrás de un proxy hay que usar Redis o el límite del proxy.
+    now = time.monotonic()
+    hits = [t for t in _register_hits[ip] if now - t < 3600]
+    if len(hits) >= REGISTER_MAX_PER_HOUR:
+        _register_hits[ip] = hits
+        raise HTTPException(429, "Demasiados registros desde esta conexión. Prueba más tarde.")
+    hits.append(now)
+    _register_hits[ip] = hits
 
 
 def _restaurant(db: Session, slug: str) -> Restaurant:
@@ -39,18 +64,49 @@ def _safe(value: str) -> str:
     return "'" + value if value[:1] in ("=", "+", "-", "@") else value
 
 
-# ---------- Autenticación ----------
+# ---------- Autenticación y alta de restaurantes ----------
 
 @auth_router.post("/login")
 def login(body: LoginIn, db: Session = Depends(get_db)):
     # TODO antes de producción: límite de intentos por IP
-    user = db.scalar(select(User).where(User.email == body.email.lower()))
-    if user is None or not user.active or not verify_password(body.password, user.password_hash):
+    user = db.scalar(select(User).where(User.email == body.email.strip().lower()))
+    if user is None:
+        verify_password(body.password, _DUMMY_HASH)
+        raise HTTPException(401, "Credenciales no válidas")
+    if not user.active or not verify_password(body.password, user.password_hash):
         raise HTTPException(401, "Credenciales no válidas")
     return {"access_token": create_token(user), "token_type": "bearer"}
 
 
+@auth_router.post("/register", status_code=201)
+def register(body: RegisterIn, request: Request, db: Session = Depends(get_db)):
+    _check_register_rate(request.client.host if request.client else "desconocida")
+    if db.scalar(select(User.id).where(User.email == body.email)) is not None:
+        raise HTTPException(409, "Ya existe una cuenta con ese correo")
+    r = Restaurant(slug=svc.unique_slug(db, body.restaurant_name), name=body.restaurant_name,
+                   timezone=body.timezone, covers_per_shift=46, guarantee_from=6, no_show_fee_eur=15)
+    db.add(r)
+    db.flush()
+    user = User(restaurant_id=r.id, email=body.email, password_hash=hash_password(body.password),
+                role=Role.admin)
+    db.add(user)
+    db.flush()
+    svc.log(db, r.id, user.id, "account.register", "restaurant", r.id)
+    try:
+        db.commit()
+    except IntegrityError:            # dos registros simultáneos con el mismo correo
+        db.rollback()
+        raise HTTPException(409, "Ya existe una cuenta con ese correo")
+    return {"access_token": create_token(user), "token_type": "bearer", "restaurant_slug": r.slug}
+
+
 # ---------- Público: widget de reservas ----------
+
+@public_router.get("/info")
+def public_info(slug: str, db: Session = Depends(get_db)):
+    r = _restaurant(db, slug)
+    return {"name": r.name, "guarantee_from": r.guarantee_from, "no_show_fee_eur": r.no_show_fee_eur}
+
 
 @public_router.get("/availability", response_model=list[AvailabilitySlot])
 def availability(slug: str, date: dt.date, guests: int = Query(ge=1, le=8),
@@ -62,7 +118,7 @@ def availability(slug: str, date: dt.date, guests: int = Query(ge=1, le=8),
 
 @public_router.post("/bookings", response_model=BookingOut, status_code=201)
 def public_booking(slug: str, body: PublicBookingIn, db: Session = Depends(get_db)):
-    # TODO antes de producción: límite de peticiones por IP (slowapi) y verificación anti-bot (Turnstile)
+    # TODO antes de producción: límite de peticiones por IP y verificación anti-bot (Turnstile)
     r = _restaurant(db, slug)
     b = svc.create_booking(
         db, r.id, day=body.date, time=body.time, guests=body.guests, name=body.name,
@@ -72,6 +128,14 @@ def public_booking(slug: str, body: PublicBookingIn, db: Session = Depends(get_d
     db.commit()
     db.refresh(b)
     return b
+
+
+# ---------- Personal: cuenta ----------
+
+@staff_router.get("/me")
+def me(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    r = db.get(Restaurant, user.restaurant_id)
+    return {"email": user.email, "role": user.role.value, "restaurant": r.name, "slug": r.slug}
 
 
 # ---------- Personal: sala ----------
@@ -117,15 +181,6 @@ def booking_action(booking_id: int, action: str, user: User = Depends(current_us
     return b
 
 
-@staff_router.get("/tables", response_model=list[TableOut])
-def list_tables(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    q = select(RestaurantTable).where(
-        RestaurantTable.restaurant_id == user.restaurant_id,
-        RestaurantTable.active.is_(True),
-    ).order_by(RestaurantTable.id)
-    return db.scalars(q).all()
-
-
 @staff_router.get("/restaurant")
 def get_restaurant(user: User = Depends(current_user), db: Session = Depends(get_db)):
     r = db.get(Restaurant, user.restaurant_id)
@@ -140,6 +195,82 @@ def set_terrace(body: TerraceIn, user: User = Depends(current_user), db: Session
     svc.log(db, user.restaurant_id, user.id, "terrace.set", "restaurant", r.id)
     db.commit()
     return {"terrace_open": r.terrace_open}
+
+
+# ---------- Configuración: mesas (lectura para todo el personal, cambios solo admin) ----------
+
+@staff_router.get("/tables", response_model=list[TableOut])
+def list_tables(include_inactive: bool = False, user: User = Depends(current_user),
+                db: Session = Depends(get_db)):
+    q = select(RestaurantTable).where(RestaurantTable.restaurant_id == user.restaurant_id)
+    if not include_inactive:
+        q = q.where(RestaurantTable.active.is_(True))
+    return db.scalars(q.order_by(RestaurantTable.id)).all()
+
+
+@staff_router.post("/tables", response_model=TableOut, status_code=201)
+def create_table(body: TableIn, user: User = Depends(require(Role.admin)), db: Session = Depends(get_db)):
+    svc.ensure_table_name_free(db, user.restaurant_id, body.name)
+    t = RestaurantTable(restaurant_id=user.restaurant_id, name=body.name, zone=body.zone,
+                        capacity=body.capacity, active=True)
+    db.add(t)
+    db.flush()
+    svc.log(db, user.restaurant_id, user.id, "table.create", "table", t.id)
+    db.commit()
+    db.refresh(t)
+    return t
+
+
+@staff_router.put("/tables/{table_id}", response_model=TableOut)
+def update_table(table_id: int, body: TableUpdate, user: User = Depends(require(Role.admin)),
+                 db: Session = Depends(get_db)):
+    t = _own(db, RestaurantTable, user, table_id)
+    r = db.get(Restaurant, user.restaurant_id)
+    changes = {k: v for k, v in body.model_dump(exclude_unset=True).items() if v is not None}
+
+    if "name" in changes and changes["name"] != t.name:
+        svc.ensure_table_name_free(db, user.restaurant_id, changes["name"], exclude_id=t.id)
+    if changes.get("active") is False and t.active and svc.future_bookings(db, r, t.id):
+        raise DomainError("La mesa tiene reservas activas a partir de hoy. Muévelas antes de desactivarla.")
+    if "capacity" in changes and changes["capacity"] < t.capacity and \
+            svc.future_bookings(db, r, t.id, more_than=changes["capacity"]):
+        raise DomainError("Hay reservas futuras con más personas que la nueva capacidad de la mesa.")
+
+    for field, value in changes.items():
+        setattr(t, field, value)
+    svc.log(db, user.restaurant_id, user.id, "table.update", "table", t.id)
+    db.commit()
+    db.refresh(t)
+    return t
+
+
+# ---------- Configuración: turnos (lectura para todo el personal, cambios solo admin) ----------
+
+@staff_router.get("/shifts", response_model=list[ShiftOut])
+def list_shifts(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return list(svc.load_rules(db, user.restaurant_id).values())
+
+
+@staff_router.put("/shifts/{shift}", response_model=ShiftOut)
+def update_shift(shift: Shift, body: ShiftIn, user: User = Depends(require(Role.admin)),
+                 db: Session = Depends(get_db)):
+    r = db.get(Restaurant, user.restaurant_id)
+    rule = svc.Rule(shift, body.first_slot, body.last_slot, body.slot_minutes, body.active)
+    svc.check_rule(db, r.id, rule)
+    if svc.conflicting_bookings(db, r, rule):
+        raise DomainError("Hay reservas activas que quedarían fuera de este turno. "
+                          "Muévelas o cancélalas antes de cambiarlo.")
+
+    row = db.scalar(select(ShiftRule).where(ShiftRule.restaurant_id == r.id, ShiftRule.shift == shift))
+    if row is None:
+        row = ShiftRule(restaurant_id=r.id, shift=shift)
+        db.add(row)
+    row.first_slot, row.last_slot = rule.first_slot, rule.last_slot
+    row.slot_minutes, row.active = rule.slot_minutes, rule.active
+    db.flush()
+    svc.log(db, r.id, user.id, "shifts.update", "shift", row.id)
+    db.commit()
+    return rule
 
 
 # ---------- Personal: lista de espera ----------
@@ -212,7 +343,7 @@ def export_customers(user: User = Depends(require(Role.admin)), db: Session = De
 # ---------- Administración ----------
 
 @staff_router.get("/audit", response_model=list[AuditOut])
-def list_audit(limit: int = Query(100, le=500), user: User = Depends(require(Role.admin)),
+def list_audit(limit: int = Query(100, ge=1, le=500), user: User = Depends(require(Role.admin)),
                db: Session = Depends(get_db)):
     q = select(AuditLog).where(AuditLog.restaurant_id == user.restaurant_id) \
         .order_by(AuditLog.id.desc()).limit(limit)
