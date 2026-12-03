@@ -56,11 +56,25 @@ class Restaurant(Base):
 
 class RestaurantTable(Base):
     __tablename__ = "tables"
+    __table_args__ = (UniqueConstraint("restaurant_id", "name", name="uq_table_name"),)
     id: Mapped[int] = mapped_column(primary_key=True)
     restaurant_id: Mapped[int] = mapped_column(ForeignKey("restaurants.id"), index=True)
     name: Mapped[str] = mapped_column(String(40))
     zone: Mapped[Zone] = mapped_column(enum_col(Zone))
     capacity: Mapped[int] = mapped_column(Integer)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class ShiftRule(Base):
+    # Horario de cada turno en un restaurante. Sin fila, se usan los valores por defecto (services.DEFAULT_RULES)
+    __tablename__ = "shift_rules"
+    __table_args__ = (UniqueConstraint("restaurant_id", "shift", name="uq_shift_rule"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    restaurant_id: Mapped[int] = mapped_column(ForeignKey("restaurants.id"), index=True)
+    shift: Mapped[Shift] = mapped_column(enum_col(Shift))
+    first_slot: Mapped[dt.time] = mapped_column(Time)    # primera hora de reserva
+    last_slot: Mapped[dt.time] = mapped_column(Time)     # última hora de reserva
+    slot_minutes: Mapped[int] = mapped_column(Integer, default=30)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
 
 

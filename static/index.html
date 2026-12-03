@@ -28,6 +28,20 @@
     <div><label class="lbl" for="l-pass">Contraseña</label><input id="l-pass" type="password" required minlength="8" autocomplete="current-password" class="inp"></div>
     <p id="l-err" class="hidden text-xs text-rose-700"></p>
     <button class="w-full py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm">Entrar</button>
+    <p class="text-xs text-center text-slate-500">¿Eres dueño de un restaurante? <button type="button" data-act="openRegister" class="font-semibold text-brand-700 underline">Crea tu cuenta</button></p>
+  </form>
+</div>
+
+<!-- REGISTRO DE RESTAURANTE -->
+<div id="register" class="modal hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="rg-title">
+  <form id="form-register" class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-xl space-y-3">
+    <h2 id="rg-title" class="font-bold text-lg">Crear cuenta de restaurante</h2>
+    <div><label class="lbl" for="rg-name">Nombre del restaurante</label><input id="rg-name" required minlength="2" maxlength="120" class="inp"></div>
+    <div><label class="lbl" for="rg-email">Email</label><input id="rg-email" type="email" required autocomplete="username" class="inp"></div>
+    <div><label class="lbl" for="rg-pass">Contraseña (mínimo 10 caracteres)</label><input id="rg-pass" type="password" required minlength="10" autocomplete="new-password" class="inp"></div>
+    <p id="rg-err" class="hidden text-xs text-rose-700"></p>
+    <button class="w-full py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm">Crear cuenta</button>
+    <p class="text-xs text-center text-slate-500">¿Ya tienes cuenta? <button type="button" data-act="openLogin" class="font-semibold text-brand-700 underline">Entra</button></p>
   </form>
 </div>
 
@@ -57,6 +71,7 @@
       <nav role="tablist" class="flex gap-1 bg-slate-100 p-1 rounded-xl self-start text-sm">
         <button role="tab" id="tab-sala" data-act="tab:sala" aria-selected="true" class="px-3.5 py-1.5 rounded-lg font-medium text-slate-600 aria-selected:bg-white aria-selected:text-slate-900 aria-selected:font-semibold aria-selected:shadow-sm">Sala y reservas</button>
         <button role="tab" id="tab-crm" data-act="tab:crm" aria-selected="false" class="px-3.5 py-1.5 rounded-lg font-medium text-slate-600 aria-selected:bg-white aria-selected:text-slate-900 aria-selected:font-semibold aria-selected:shadow-sm">Clientes</button>
+        <button role="tab" id="tab-config" data-act="tab:config" aria-selected="false" class="hidden px-3.5 py-1.5 rounded-lg font-medium text-slate-600 aria-selected:bg-white aria-selected:text-slate-900 aria-selected:font-semibold aria-selected:shadow-sm">Configuración</button>
       </div>
       <div class="grid grid-cols-4 gap-2 sm:gap-4 text-center sm:text-left">
         <div class="bg-white px-3 py-1.5 rounded-xl border border-slate-200"><span class="block text-[11px] uppercase text-slate-500 font-semibold">Cubiertos</span><span id="kpi-covers" class="font-bold">0</span></div>
@@ -106,6 +121,24 @@
         </table>
       </div>
     </section>
+
+    <section id="view-config" class="hidden grid lg:grid-cols-2 gap-6">
+      <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+        <div><h3 class="font-bold">Turnos de servicio</h3><p class="text-xs text-slate-500">Primera y última hora de reserva de cada turno, y el intervalo entre horas. Dos turnos no pueden solaparse.</p></div>
+        <div id="cfg-shifts" class="space-y-3"></div>
+      </div>
+      <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+        <div><h3 class="font-bold">Mesas</h3><p class="text-xs text-slate-500">Cambia el nombre, la zona o la capacidad. Desactivar una mesa la quita de la sala y de la web, pero no se permite si tiene reservas futuras.</p></div>
+        <div id="cfg-tables" class="space-y-2"></div>
+        <form id="form-table" class="pt-3 border-t border-slate-100 grid grid-cols-2 sm:grid-cols-[1fr_1fr_auto_auto] gap-2 items-end">
+          <div><label class="lbl" for="nt-name">Nombre</label><input id="nt-name" required maxlength="40" placeholder="Mesa 13" class="inp"></div>
+          <div><label class="lbl" for="nt-zone">Zona</label><select id="nt-zone" class="inp bg-white"><option>Salón</option><option>Terraza</option><option>Barra</option></select></div>
+          <div><label class="lbl" for="nt-cap">Personas</label><input id="nt-cap" type="number" min="1" max="20" value="2" required class="inp"></div>
+          <button class="px-3 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold">Añadir mesa</button>
+        </form>
+        <div class="pt-3 border-t border-slate-100 text-xs text-slate-600">Enlace de tu web de reservas: <code id="cfg-link" class="break-all"></code></div>
+      </div>
+    </section>
   </main>
 </div>
 
@@ -153,8 +186,7 @@
   <div class="max-w-xl mx-auto bg-white rounded-3xl border border-slate-200 shadow-md overflow-hidden">
     <div class="bg-slate-900 text-white p-6">
       <span class="text-xs font-medium px-2.5 py-1 rounded-full bg-white/10 text-emerald-300">Reserva directa sin comisiones</span>
-      <h1 class="text-2xl font-bold mt-3">Taberna Atlántica</h1>
-      <p class="text-sm text-slate-300 mt-1">Raciones, pescados de lonja y vinos gallegos</p>
+      <h1 id="pub-title" class="text-2xl font-bold mt-3">Reserva tu mesa</h1>
     </div>
     <form id="form-public" class="p-6 space-y-4">
       <div class="grid grid-cols-3 gap-3">
@@ -190,11 +222,14 @@
 
 <script>
 const API = '/api', SLUG = 'taberna-atlantica';
-const GUARANTEE_FROM = 6;   // duplicado de la configuración del restaurante; servirlo desde la API pública en la siguiente iteración
+let GUARANTEE_FROM = 6;   // se actualiza desde /info al abrir el widget
 const ACTIVE = ['pending', 'confirmed', 'seated'];
 const PHASES = ['Entrantes', 'Principales', 'Postre / Cuenta'];
 const ALLERGENS = ['Gluten','Crustáceos','Huevo','Pescado','Cacahuetes','Soja','Lácteos','Frutos de cáscara','Apio','Mostaza','Sésamo','Sulfitos','Altramuces','Moluscos'];
-const SHIFTS = { comida: ['Comidas', '13:30–16:00'], cena: ['Cenas', '20:30–23:30'] };
+const SHIFT_LABEL = { comida: 'Comidas', cena: 'Cenas' };
+let RULES = {};            // horarios de turno del restaurante (desde la API)
+let ME = null;             // usuario actual: { email, role, restaurant, slug }
+let PUB_SLUG = SLUG;       // restaurante del widget público (#reservar/<slug>)
 const STATUS = {
   pending: ['Pendiente WA', 'bg-amber-100 text-amber-800'], confirmed: ['Confirmada', 'bg-emerald-100 text-emerald-800'],
   seated: ['En sala', 'bg-rose-100 text-rose-800'], finished: ['Finalizada', 'bg-slate-200 text-slate-700'],
@@ -215,7 +250,8 @@ function today() { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTime
 const nowHHMM = () => new Date().toTimeString().slice(0, 5);
 const hhmm = t => String(t).slice(0, 5);
 const toMin = t => { const [h, m] = hhmm(t).split(':').map(Number); return h * 60 + m; };
-const shiftOf = t => (t >= '13:30' && t <= '16:00') ? 'comida' : (t >= '20:30' && t <= '23:30') ? 'cena' : null;
+// Turno de una hora según los horarios configurados del restaurante
+const shiftOf = t => Object.values(RULES).find(r => r.active && hhmm(t) >= hhmm(r.first_slot) && hhmm(t) <= hhmm(r.last_slot))?.shift ?? null;
 const fmtPhone = p => p ? String(p).replace(/(\d{3})(\d{3})(\d{3})/, '$1 $2 $3') : '—';
 const activeAt = id => S.bookings.find(b => b.table_id === id && ACTIVE.includes(b.status));
 const pills = (act, items, cur, cls) => items.map(([v, l]) => `<button data-act="${act}:${v}" aria-pressed="${v === cur}" class="${cls}">${l}</button>`).join('');
@@ -273,9 +309,14 @@ async function login(e) {
 }
 
 async function loadStatic() {
-  const [r, tables] = await Promise.all([api('/staff/restaurant'), api('/staff/tables')]);
+  const [r, tables, rules, me] = await Promise.all([
+    api('/staff/restaurant'), api('/staff/tables'), api('/staff/shifts'), api('/staff/me')]);
   Object.assign(S, { terrace: r.terrace_open, covers: r.covers_per_shift, tables });
+  RULES = Object.fromEntries(rules.map(x => [x.shift, x]));
+  ME = me;
   $('venue').textContent = r.name;
+  $('tab-config').classList.toggle('hidden', me.role !== 'admin');
+  if (me.role !== 'admin' && S.tab === 'config') S.tab = 'sala';
 }
 
 async function loadDay() {
@@ -297,14 +338,18 @@ function renderAll() {
 
 function renderHeader() {
   $('date').value = S.date;
-  $('shifts').innerHTML = pills('shift', Object.entries(SHIFTS).map(([k, [l, r]]) =>
-    [k, `${l} <span class="hidden sm:inline text-slate-400">${r}</span>`]), S.shift, SEG);
+  $('shifts').innerHTML = pills('shift', Object.keys(SHIFT_LABEL).map(k => {
+    const r = RULES[k];
+    const span = r ? `${hhmm(r.first_slot)}–${hhmm(r.last_slot)}` : '';
+    return [k, `${SHIFT_LABEL[k]}${r && !r.active ? ' (cerrado)' : ''} <span class="hidden sm:inline text-slate-400">${span}</span>`];
+  }), S.shift, SEG);
   $('btn-terrace').textContent = S.terrace ? 'Terraza abierta' : 'Terraza cerrada';
   $('terrace-alert').classList.toggle('hidden', S.terrace);
   $('filters').innerHTML = pills('filter', [['all','Todas'], ['pending','Pend. WA'], ['confirmed','Confirmadas'], ['seated','En sala']], S.filter, PILL);
   $('zones').innerHTML = pills('zone', [['all','Todo'], ['Salón','Salón'], ['Terraza','Terraza'], ['Barra','Barra']], S.zone, PILL);
   $('tab-sala').setAttribute('aria-selected', S.tab === 'sala');
   $('tab-crm').setAttribute('aria-selected', S.tab === 'crm');
+  $('tab-config').setAttribute('aria-selected', S.tab === 'config');
 }
 
 function renderKPIs() {
@@ -384,7 +429,7 @@ function renderTables() {
 
 // Mesas libres ahora para un grupo (orientativo: el servidor es quien decide)
 function freeFor(guests) {
-  const time = shiftOf(nowHHMM()) === S.shift ? nowHHMM() : (S.shift === 'comida' ? '13:30' : '20:30');
+  const time = shiftOf(nowHHMM()) === S.shift ? nowHHMM() : hhmm(RULES[S.shift]?.first_slot ?? '13:30');
   const busy = new Set(S.bookings.filter(b => ACTIVE.includes(b.status) && Math.abs(toMin(b.time) - toMin(time)) < 90).map(b => b.table_id));
   return S.tables.filter(t => t.capacity >= guests && !busy.has(t.id) && (S.terrace || t.zone !== 'Terraza')).length;
 }
@@ -423,8 +468,11 @@ function renderCRM() {
 function showTab() {
   $('view-sala').classList.toggle('hidden', S.tab !== 'sala');
   $('view-crm').classList.toggle('hidden', S.tab !== 'crm');
+  $('view-config').classList.toggle('hidden', S.tab !== 'config');
   renderHeader();
-  if (S.tab === 'crm') run(loadCustomers); else renderAll();
+  if (S.tab === 'crm') run(loadCustomers);
+  else if (S.tab === 'config') run(loadConfig);
+  else renderAll();
 }
 
 // ---------- Acciones de sala ----------
@@ -466,7 +514,7 @@ function openBooking(mode, tableId = null) {
   $('bk-name').value = walk ? 'Cliente de paso' : '';
   $('bk-phone').required = !walk;
   $('bk-date').value = S.date;
-  $('bk-time').value = walk ? nowHHMM() : (S.shift === 'comida' ? '14:00' : '21:00');
+  $('bk-time').value = walk ? nowHHMM() : hhmm(RULES[S.shift]?.first_slot ?? '14:00');
   $('bk-guests').value = 2;
   refreshTables(tableId);
   openModal('modal-booking');
@@ -505,12 +553,115 @@ async function exportCSV() {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+// ---------- Alta de restaurante ----------
+async function register(e) {
+  e.preventDefault();
+  $('rg-err').classList.add('hidden');
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const r = await api('/auth/register', { method: 'POST', auth: false, body: {
+      restaurant_name: $('rg-name').value.trim(), email: $('rg-email').value.trim(),
+      password: $('rg-pass').value, ...(tz ? { timezone: tz } : {}) } });
+    token = r.access_token;
+    e.target.reset();
+    closeModal('register');
+    await loadStatic();
+    S.tab = 'config';          // un restaurante nuevo no tiene mesas: primero hay que configurarlas
+    showTab();
+    toast('Cuenta creada. Configura tus mesas y turnos.');
+  } catch (err) {
+    $('rg-err').textContent = err.message;
+    $('rg-err').classList.remove('hidden');
+  }
+}
+
+// ---------- Configuración (solo admin): turnos y mesas ----------
+const SLOT_OPTIONS = [15, 30, 60];
+const ZONES = ['Salón', 'Terraza', 'Barra'];
+
+async function loadConfig() {
+  const [shifts, tables] = await Promise.all([api('/staff/shifts'), api('/staff/tables?include_inactive=true')]);
+  renderShiftsConfig(shifts);
+  renderTablesConfig(tables);
+  $('cfg-link').textContent = `${location.origin}/#reservar/${ME.slug}`;
+}
+
+function renderShiftsConfig(shifts) {
+  $('cfg-shifts').innerHTML = shifts.map(r => `
+    <div class="p-3 rounded-xl border border-slate-200 space-y-2">
+      <div class="flex items-center justify-between">
+        <p class="font-semibold text-sm">${esc(SHIFT_LABEL[r.shift])}</p>
+        <label class="text-xs flex items-center gap-1.5"><input id="sh-active-${r.shift}" type="checkbox" ${r.active ? 'checked' : ''}> Abierto</label>
+      </div>
+      <div class="grid grid-cols-3 gap-2 items-end">
+        <div><label class="lbl" for="sh-first-${r.shift}">Primera reserva</label><input id="sh-first-${r.shift}" type="time" value="${hhmm(r.first_slot)}" class="inp"></div>
+        <div><label class="lbl" for="sh-last-${r.shift}">Última reserva</label><input id="sh-last-${r.shift}" type="time" value="${hhmm(r.last_slot)}" class="inp"></div>
+        <div><label class="lbl" for="sh-slot-${r.shift}">Intervalo</label><select id="sh-slot-${r.shift}" class="inp bg-white">${SLOT_OPTIONS.map(m => `<option value="${m}" ${m === r.slot_minutes ? 'selected' : ''}>${m} min</option>`).join('')}</select></div>
+      </div>
+      <div class="text-right"><button data-act="saveShift:${r.shift}" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">Guardar ${esc(SHIFT_LABEL[r.shift].toLowerCase())}</button></div>
+    </div>`).join('');
+}
+
+function renderTablesConfig(tables) {
+  $('cfg-tables').innerHTML = tables.length ? tables.map(t => `
+    <div class="grid grid-cols-[1fr_auto_auto] sm:grid-cols-[1fr_auto_auto_auto] gap-2 items-center p-2 rounded-xl border border-slate-200 ${t.active ? '' : 'opacity-60'}">
+      <input id="tb-name-${t.id}" aria-label="Nombre de la mesa" value="${esc(t.name)}" maxlength="40" class="inp py-1.5">
+      <select id="tb-zone-${t.id}" aria-label="Zona" class="inp py-1.5 bg-white w-auto">${ZONES.map(z => `<option value="${z}" ${z === t.zone ? 'selected' : ''}>${z}</option>`).join('')}</select>
+      <input id="tb-cap-${t.id}" aria-label="Capacidad" type="number" min="1" max="20" value="${t.capacity}" class="inp py-1.5 w-16">
+      <div class="flex items-center gap-2 whitespace-nowrap col-span-full sm:col-span-1 justify-end">
+        <label class="text-xs flex items-center gap-1"><input id="tb-active-${t.id}" type="checkbox" ${t.active ? 'checked' : ''}> Activa</label>
+        <button data-act="saveTable:${t.id}" class="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">Guardar</button>
+      </div>
+    </div>`).join('') : '<p class="text-xs text-slate-400 italic">Aún no hay mesas. Añade la primera abajo.</p>';
+}
+
+async function saveShift(shift) {
+  await api(`/staff/shifts/${shift}`, { method: 'PUT', body: {
+    first_slot: $(`sh-first-${shift}`).value, last_slot: $(`sh-last-${shift}`).value,
+    slot_minutes: +$(`sh-slot-${shift}`).value, active: $(`sh-active-${shift}`).checked } });
+  toast(`Turno de ${SHIFT_LABEL[shift].toLowerCase()} guardado`);
+  await loadStatic();
+  renderHeader();
+  await loadConfig();
+}
+
+async function saveTable(id) {
+  await api(`/staff/tables/${id}`, { method: 'PUT', body: {
+    name: $(`tb-name-${id}`).value.trim(), zone: $(`tb-zone-${id}`).value,
+    capacity: +$(`tb-cap-${id}`).value, active: $(`tb-active-${id}`).checked } });
+  toast('Mesa guardada');
+  await refreshTablesData();
+}
+
+async function addTable(e) {
+  e.preventDefault();
+  await api('/staff/tables', { method: 'POST', body: {
+    name: $('nt-name').value.trim(), zone: $('nt-zone').value, capacity: +$('nt-cap').value } });
+  e.target.reset();
+  toast('Mesa añadida');
+  await refreshTablesData();
+}
+
+async function refreshTablesData() {
+  await loadStatic();
+  renderHeader();
+  await loadConfig();
+}
+
 // ---------- Widget público ----------
+async function loadPublicInfo() {
+  const info = await api(`/public/${PUB_SLUG}/info`, { auth: false });
+  GUARANTEE_FROM = info.guarantee_from;
+  $('pub-title').textContent = info.name;
+  document.title = `Reservar en ${info.name}`;
+  $('pub-guarantee').textContent = `Grupos de ${info.guarantee_from} o más: se pedirá tarjeta como garantía, sin cargo ahora. Solo se cobran ${info.no_show_fee_eur} €/persona si no te presentas y no avisas con antelación.`;
+}
+
 async function loadSlots() {
   const date = $('pub-date').value || today(), guests = $('pub-guests').value, zone = $('pub-zone').value;
   $('pub-guarantee').classList.toggle('hidden', +guests < GUARANTEE_FROM);
   try {
-    slotsCache = await api(`/public/${SLUG}/availability?date=${date}&guests=${guests}&zone=${encodeURIComponent(zone)}`, { auth: false });
+    slotsCache = await api(`/public/${PUB_SLUG}/availability?date=${date}&guests=${guests}&zone=${encodeURIComponent(zone)}`, { auth: false });
   } catch (e) {
     slotsCache = [];
     toast(e.message, 'error');
@@ -539,7 +690,7 @@ async function savePublic(e) {
     notes: $('pub-notes').value.trim(), consent_rgpd: $('pub-rgpd').checked,
   };
   try {
-    await api(`/public/${SLUG}/bookings`, { method: 'POST', body, auth: false });
+    await api(`/public/${PUB_SLUG}/bookings`, { method: 'POST', body, auth: false });
   } catch (err) {
     await loadSlots();              // la hora pudo ocuparse mientras se rellenaba el formulario
     throw err;
@@ -585,15 +736,21 @@ const ACT = {
     pubTime = null;
     run(loadSlots);
   },
+  openRegister: () => { closeModal('login'); openModal('register'); },
+  openLogin: () => { closeModal('register'); showLogin(); },
+  saveShift: key => run(() => saveShift(key)),
+  saveTable: id => run(() => saveTable(+id)),
   close: closeModal,
 };
 
 // ---------- Arranque y enrutado: #reservar = widget público; el resto = panel del personal ----------
 async function route() {
-  const pub = location.hash === '#reservar';
+  const m = location.hash.match(/^#reservar(?:\/([a-z0-9-]+))?$/);
+  const pub = !!m;
+  PUB_SLUG = m?.[1] || SLUG;
   $('staff').classList.toggle('hidden', pub);
   $('public').classList.toggle('hidden', !pub);
-  if (pub) return run(loadSlots);
+  if (pub) return run(async () => { await loadPublicInfo(); await loadSlots(); });
   if (!token) return showLogin();
   await run(async () => {
     if (!S.tables.length) await loadStatic();
@@ -615,10 +772,11 @@ document.addEventListener('DOMContentLoaded', () => {
     `<option value="${n}" ${n === 2 ? 'selected' : ''}>${n} ${n === 1 ? 'persona' : 'personas'}</option>`).join('');
   $('pub-date').value = today();
   $('pub-date').min = today();
-  $('pub-guarantee').textContent = `Grupos de ${GUARANTEE_FROM} o más: se pedirá tarjeta como garantía, sin cargo ahora. Solo se cobran 15 €/persona si no te presentas y no avisas con antelación.`;
 
   $('date').addEventListener('change', e => { S.date = e.target.value || today(); run(loadDay); });
   $('form-login').addEventListener('submit', login);
+  $('form-register').addEventListener('submit', register);
+  $('form-table').addEventListener('submit', e => run(() => addTable(e)));
   $('form-booking').addEventListener('submit', e => run(() => saveBooking(e)));
   $('form-booking').addEventListener('input', () => refreshTables());
   $('form-booking').addEventListener('change', () => refreshTables());

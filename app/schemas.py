@@ -1,6 +1,7 @@
 import datetime as dt
 import re
 from typing import Literal
+from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -9,6 +10,8 @@ from .models import BookingStatus, Shift, Zone
 # Los 14 alérgenos de declaración obligatoria (Reglamento UE 1169/2011)
 ALLERGENS = {"Gluten", "Crustáceos", "Huevo", "Pescado", "Cacahuetes", "Soja", "Lácteos",
              "Frutos de cáscara", "Apio", "Mostaza", "Sésamo", "Sulfitos", "Altramuces", "Moluscos"}
+
+EMAIL_RE = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 
 
 def clean_phone(value: str | None) -> str | None:
@@ -36,9 +39,123 @@ def clean_allergens(values: list[str]) -> list[str]:
     return sorted(set(values))
 
 
+def clean_email(value: str) -> str:
+    value = value.strip().lower()
+    if len(value) > 190 or not EMAIL_RE.fullmatch(value):
+        raise ValueError("Correo no válido")
+    return value
+
+
+def clean_password(value: str) -> str:
+    # bcrypt no admite contraseñas de más de 72 bytes
+    if len(value.encode()) > 72:
+        raise ValueError("La contraseña no puede superar los 72 bytes")
+    return value
+
+
+def clean_timezone(value: str) -> str:
+    try:
+        ZoneInfo(value)
+    except Exception:
+        raise ValueError("Zona horaria no válida")
+    return value
+
+
+def clean_table_name(value: str | None) -> str | None:
+    if value is None:
+        return None
+    value = value.strip()
+    if not value:
+        raise ValueError("El nombre de la mesa es obligatorio")
+    return value
+
+
 class LoginIn(BaseModel):
     email: str
     password: str = Field(min_length=8)
+
+    @field_validator("password")
+    @classmethod
+    def _password(cls, v: str) -> str:
+        return clean_password(v)
+
+
+class RegisterIn(BaseModel):
+    restaurant_name: str = Field(min_length=2, max_length=120)
+    email: str
+    password: str = Field(min_length=10)
+    timezone: str = "Europe/Madrid"
+
+    @field_validator("restaurant_name")
+    @classmethod
+    def _name(cls, v: str) -> str:
+        v = v.strip()
+        if len(v) < 2:
+            raise ValueError("El nombre del restaurante es demasiado corto")
+        return v
+
+    @field_validator("email")
+    @classmethod
+    def _email(cls, v: str) -> str:
+        return clean_email(v)
+
+    @field_validator("password")
+    @classmethod
+    def _password(cls, v: str) -> str:
+        return clean_password(v)
+
+    @field_validator("timezone")
+    @classmethod
+    def _tz(cls, v: str) -> str:
+        return clean_timezone(v)
+
+
+class ShiftIn(BaseModel):
+    first_slot: dt.time
+    last_slot: dt.time
+    slot_minutes: int
+    active: bool = True
+
+
+class ShiftOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    shift: Shift
+    first_slot: dt.time
+    last_slot: dt.time
+    slot_minutes: int
+    active: bool
+
+
+class TableIn(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+    zone: Zone
+    capacity: int = Field(ge=1, le=20)
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str) -> str:
+        return clean_table_name(v)
+
+
+class TableUpdate(BaseModel):
+    name: str | None = Field(default=None, max_length=40)
+    zone: Zone | None = None
+    capacity: int | None = Field(default=None, ge=1, le=20)
+    active: bool | None = None
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str | None) -> str | None:
+        return clean_table_name(v)
+
+
+class TableOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    name: str
+    zone: Zone
+    capacity: int
+    active: bool
 
 
 class PublicBookingIn(BaseModel):
@@ -135,14 +252,6 @@ class WaitlistOut(BaseModel):
     guest_phone: str
     guests: int
     notified_at: dt.datetime | None
-
-
-class TableOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-    id: int
-    name: str
-    zone: Zone
-    capacity: int
 
 
 class CustomerOut(BaseModel):

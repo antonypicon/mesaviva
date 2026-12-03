@@ -1,20 +1,20 @@
 import datetime as dt
+import re
+import unicodedata
+from dataclasses import dataclass
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from .models import AuditLog, Booking, BookingStatus as S, Customer, Restaurant, RestaurantTable, Shift, Zone
+from .models import (AuditLog, Booking, BookingStatus as S, Customer, Restaurant, RestaurantTable,
+                     Shift, ShiftRule, Zone)
 
 ACTIVE = (S.pending, S.confirmed, S.seated)          # estados que ocupan mesa y aforo
 PHASES = ["Entrantes", "Principales", "Postre / Cuenta"]
 DURATION_MIN = 90                                    # duración media de una mesa
-SHIFT_RANGES = {
-    Shift.comida: (dt.time(13, 30), dt.time(16, 0)),
-    Shift.cena: (dt.time(20, 30), dt.time(23, 30)),
-}
-SLOT_TIMES = [dt.time(13, 30), dt.time(14, 0), dt.time(14, 30), dt.time(15, 0), dt.time(15, 30),
-              dt.time(20, 30), dt.time(21, 0), dt.time(21, 30), dt.time(22, 0), dt.time(22, 30)]
+SLOT_CHOICES = (15, 30, 60)                          # intervalos permitidos entre horas de reserva
+SHIFT_NAMES = {Shift.comida: "comida", Shift.cena: "cena"}
 
 # Única fuente de verdad de las transiciones de estado
 ALLOWED = {
@@ -30,20 +30,93 @@ class DomainError(Exception):
         self.status = status
 
 
-def shift_of(t: dt.time) -> Shift | None:
-    for shift, (start, end) in SHIFT_RANGES.items():
-        if start <= t <= end:
-            return shift
-    return None
+@dataclass(frozen=True)
+class Rule:
+    """Horario de un turno: primera y última hora de reserva, intervalo entre horas y si está abierto."""
+    shift: Shift
+    first_slot: dt.time
+    last_slot: dt.time
+    slot_minutes: int
+    active: bool
 
 
-def local_today(r: Restaurant) -> dt.date:
-    return dt.datetime.now(ZoneInfo(r.timezone)).date()
+# Horarios de un restaurante que todavía no los ha personalizado
+DEFAULT_RULES = {
+    Shift.comida: Rule(Shift.comida, dt.time(13, 30), dt.time(15, 30), 30, True),
+    Shift.cena: Rule(Shift.cena, dt.time(20, 30), dt.time(22, 30), 30, True),
+}
 
 
 def _minutes(t: dt.time) -> int:
     return t.hour * 60 + t.minute
 
+
+# ---------- Horarios de turno ----------
+
+def load_rules(db: Session, restaurant_id: int) -> dict[Shift, Rule]:
+    rules = dict(DEFAULT_RULES)
+    for row in db.scalars(select(ShiftRule).where(ShiftRule.restaurant_id == restaurant_id)):
+        rules[row.shift] = Rule(row.shift, row.first_slot, row.last_slot, row.slot_minutes, row.active)
+    return rules
+
+
+def slot_times(rule: Rule) -> list[dt.time]:
+    out, cur, end = [], _minutes(rule.first_slot), _minutes(rule.last_slot)
+    while cur <= end:
+        out.append(dt.time(cur // 60, cur % 60))
+        cur += rule.slot_minutes
+    return out
+
+
+def shift_of(t: dt.time, rules: dict[Shift, Rule]) -> Shift | None:
+    for rule in rules.values():
+        if rule.active and rule.first_slot <= t <= rule.last_slot:
+            return rule.shift
+    return None
+
+
+def check_rule(db: Session, restaurant_id: int, rule: Rule) -> None:
+    if rule.first_slot >= rule.last_slot:
+        raise DomainError("La primera reserva debe ser anterior a la última", 422)
+    if rule.slot_minutes not in SLOT_CHOICES:
+        raise DomainError("El intervalo debe ser de 15, 30 o 60 minutos", 422)
+    if not rule.active:
+        return
+    for other in load_rules(db, restaurant_id).values():
+        if other.shift == rule.shift or not other.active:
+            continue
+        if rule.first_slot <= other.last_slot and other.first_slot <= rule.last_slot:
+            raise DomainError(f"Este turno se solapa con el de {SHIFT_NAMES[other.shift]}", 422)
+
+
+def conflicting_bookings(db: Session, r: Restaurant, rule: Rule) -> int:
+    """Reservas futuras activas que quedarían fuera de este turno si se guarda el horario."""
+    q = select(func.count(Booking.id)).where(
+        Booking.restaurant_id == r.id, Booking.shift == rule.shift,
+        Booking.date >= local_today(r), Booking.status.in_(ACTIVE))
+    if rule.active:
+        q = q.where(or_(Booking.starts_at < rule.first_slot, Booking.starts_at > rule.last_slot))
+    return db.scalar(q) or 0
+
+
+# ---------- Tiempo local del restaurante ----------
+
+def local_now(r: Restaurant) -> dt.datetime:
+    return dt.datetime.now(ZoneInfo(r.timezone))
+
+
+def local_today(r: Restaurant) -> dt.date:
+    return local_now(r).date()
+
+
+def is_past(r: Restaurant, day: dt.date, t: dt.time) -> bool:
+    now = local_now(r)
+    if day != now.date():
+        return day < now.date()
+    return _minutes(t) <= now.hour * 60 + now.minute
+
+
+# ---------- Mesas y disponibilidad ----------
 
 def busy_table_ids(db: Session, restaurant_id: int, day: dt.date, shift: Shift, time: dt.time) -> set[int]:
     q = select(Booking.table_id, Booking.starts_at).where(
@@ -73,11 +146,39 @@ def free_tables(db: Session, r: Restaurant, day: dt.date, shift: Shift, time: dt
 
 
 def availability(db: Session, r: Restaurant, day: dt.date, guests: int, zone: Zone | None = None):
-    if day < local_today(r):
-        return [(t, shift_of(t), False) for t in SLOT_TIMES]
-    return [(t, shift_of(t), bool(free_tables(db, r, day, shift_of(t), t, guests, zone)))
-            for t in SLOT_TIMES]
+    """Horas de reserva de los turnos abiertos. Las horas ya pasadas salen como no disponibles."""
+    rules = load_rules(db, r.id)
+    out = []
+    for rule in rules.values():
+        if not rule.active:
+            continue
+        for t in slot_times(rule):
+            ok = not is_past(r, day, t) and bool(free_tables(db, r, day, rule.shift, t, guests, zone))
+            out.append((t, rule.shift, ok))
+    return sorted(out, key=lambda x: x[0])
 
+
+def ensure_table_name_free(db: Session, restaurant_id: int, name: str, exclude_id: int | None = None) -> None:
+    q = select(RestaurantTable.id).where(
+        RestaurantTable.restaurant_id == restaurant_id,
+        func.lower(RestaurantTable.name) == name.lower(),
+    )
+    if exclude_id is not None:
+        q = q.where(RestaurantTable.id != exclude_id)
+    if db.scalar(q.limit(1)) is not None:
+        raise DomainError("Ya existe una mesa con ese nombre")
+
+
+def future_bookings(db: Session, r: Restaurant, table_id: int, *, more_than: int | None = None) -> int:
+    """Reservas activas de esta mesa desde hoy; con more_than, solo las de más personas que ese número."""
+    q = select(func.count(Booking.id)).where(
+        Booking.table_id == table_id, Booking.date >= local_today(r), Booking.status.in_(ACTIVE))
+    if more_than is not None:
+        q = q.where(Booking.guests > more_than)
+    return db.scalar(q) or 0
+
+
+# ---------- Clientes y reservas ----------
 
 def upsert_customer(db: Session, restaurant_id: int, phone: str | None, name: str, notes: str,
                     allergens: list[str], source: str, consent_at: dt.datetime | None) -> Customer | None:
@@ -103,11 +204,15 @@ def create_booking(db: Session, restaurant_id: int, *, day: dt.date, time: dt.ti
     # Bloqueo a nivel de local: las reservas de un restaurante se procesan una a una.
     # Con el volumen de un restaurante basta, y evita dobles reservas y exceso de aforo sin reintentos.
     r = db.scalar(select(Restaurant).where(Restaurant.id == restaurant_id).with_for_update())
-    shift = shift_of(time)
+    rules = load_rules(db, r.id)
+    shift = shift_of(time, rules)
     if shift is None:
         raise DomainError("La hora está fuera de los turnos", 422)
     if day < local_today(r):
         raise DomainError("La fecha ya ha pasado", 422)
+    # Un walk-in es alguien que entra ahora mismo; una reserva no puede apuntar a una hora ya pasada
+    if not walkin and is_past(r, day, time):
+        raise DomainError("La hora ya ha pasado", 422)
 
     covers = db.scalar(select(func.coalesce(func.sum(Booking.guests), 0)).where(
         Booking.restaurant_id == r.id, Booking.date == day,
@@ -118,7 +223,7 @@ def create_booking(db: Session, restaurant_id: int, *, day: dt.date, time: dt.ti
     if table_id is not None:
         table = db.scalar(select(RestaurantTable).where(
             RestaurantTable.id == table_id, RestaurantTable.restaurant_id == r.id))
-        unavailable = (table is None or table.capacity < guests
+        unavailable = (table is None or not table.active or table.capacity < guests
                        or (table.zone == Zone.terraza and not r.terrace_open)
                        or table.id in busy_table_ids(db, r.id, day, shift, time))
         if unavailable:
@@ -195,3 +300,20 @@ ACTIONS = {"confirm": confirm, "seat": seat, "advance": advance, "no-show": no_s
 def log(db: Session, restaurant_id: int, user_id: int | None, action: str, entity: str, entity_id: int | None) -> None:
     db.add(AuditLog(restaurant_id=restaurant_id, user_id=user_id, action=action,
                     entity=entity, entity_id=entity_id))
+
+
+# ---------- Alta de restaurantes ----------
+
+def slugify(text: str) -> str:
+    base = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    base = re.sub(r"[^a-z0-9]+", "-", base.lower()).strip("-")[:60].strip("-")
+    return base or "restaurante"
+
+
+def unique_slug(db: Session, name: str) -> str:
+    base = slugify(name)
+    slug, n = base, 2
+    while db.scalar(select(Restaurant.id).where(Restaurant.slug == slug)) is not None:
+        slug = f"{base}-{n}"
+        n += 1
+    return slug
